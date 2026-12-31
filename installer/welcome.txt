@@ -1,0 +1,3 @@
+Klavish is a dry piano plugin: add your own reverb.
+
+Quit your music app before you install. In Logic Pro, look under AU Instruments > Dāvis > Klavish.

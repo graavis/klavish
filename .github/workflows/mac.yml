@@ -1,0 +1,26 @@
+name: Mac
+on: workflow_dispatch      # by hand only: Mac minutes are expensive while the repository is private
+permissions: { contents: read }
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and make the installer
+        run: CMAKE_ARGS=-DBUILD_TESTS=ON TARGETS=Tests ./installer/build-mac.sh
+      - name: Klavish's own tests
+        run: KLAVISH_SAMPLES="$PWD/assets/samples" "$(find build-mac -name Tests -type f -perm +111 | head -1)" "$PWD/shots"
+      - name: Install it, then Apple's and Tracktion's validators
+        if: success() || failure()
+        run: |
+          sudo installer -pkg dist/*.pkg -target /; ls -la "/Library/Application Support/Klavish"
+          lipo -archs /Library/Audio/Plug-Ins/Components/Klavish.component/Contents/MacOS/Klavish
+          mkdir -p logs; killall -9 AudioComponentRegistrar || true
+          for i in 1 2 3 4 5 6; do auval -a | grep -q "aumu Klav Dvis" && break; sleep 5; done
+          auval -strict -v aumu Klav Dvis > logs/auval.txt || true; tail -25 logs/auval.txt; grep -q "AU VALIDATION SUCCEEDED" logs/auval.txt
+          curl -fsSL --retry 3 -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip; unzip -q pv.zip
+          for f in Components/Klavish.component VST3/Klavish.vst3; do pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --validate "/Library/Audio/Plug-Ins/$f" > logs/pv.txt 2>&1 || { tail -40 logs/pv.txt; exit 1; }; tail -2 logs/pv.txt; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: mac, path: "dist/*\nlogs/*\nshots/*", retention-days: 14, compression-level: 0 }
