@@ -27,9 +27,16 @@ if(APPLE)
   list(APPEND FORMATS AU)
 endif()
 
+# VST3 keeps the maker's name in plain ASCII, and on Windows the letter with a line over it turned into a broken character
+if(APPLE)
+  set(MAKER "Dāvis")
+else()
+  set(MAKER "Davis")
+endif()
+
 # The IDs and the name must never change after the first release.
 juce_add_plugin(Klavish
-  PRODUCT_NAME "Klavish" COMPANY_NAME "Dāvis" BUNDLE_ID "com.davis.klavish"
+  PRODUCT_NAME "Klavish" COMPANY_NAME "${MAKER}" BUNDLE_ID "com.davis.klavish"
   PLUGIN_MANUFACTURER_CODE Dvis PLUGIN_CODE Klav
   FORMATS ${FORMATS} IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE NEEDS_CURL TRUE
   VST3_CATEGORIES Instrument Piano AU_MAIN_TYPE kAudioUnitType_MusicDevice)

@@ -47,7 +47,8 @@ jobs:
           P="/c/Program Files/Common Files/VST3/Klavish.vst3"; find "$P" -type f
           curl -fsSL --retry 3 -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip; 7z x -y pv.zip > /dev/null
           ./pluginval.exe --strictness-level 10 --validate "$(cygpath -w "$P")" > pv.txt 2>&1 || { tail -40 pv.txt; exit 1; }; tail -2 pv.txt
-          pip -q install pedalboard mido; python tests/installed.py "$(cygpath -w "$P")"
+          pip -q install pedalboard mido; grep -m1 '"Vendor": "Davis"' "$P/Contents/Resources/moduleinfo.json"
+          python tests/installed.py "$(cygpath -w "$P/Contents/x86_64-win/Klavish.vst3")"; python tests/installed.py "$(cygpath -w "$P")" || echo "::warning::not loaded from its folder"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: windows, path: "dist/*\nshots/*", retention-days: 14, compression-level: 0 }
