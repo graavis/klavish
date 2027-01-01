@@ -14,7 +14,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
 OutputDir=..\dist
-OutputBaseFilename=Klavish-{#V}-Windows
+OutputBaseFilename=Klavish-Windows
 Compression=lzma2/fast
 WizardStyle=modern
 [Messages]

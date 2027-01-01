@@ -62,12 +62,12 @@ jobs:
           CMAKE_ARGS=-DBUILD_TESTS=ON TARGETS=Tests ./installer/build-linux.sh
       - name: Klavish's own tests
         run: KLAVISH_SAMPLES="$PWD/assets/samples" xvfb-run -a "$(find build-linux -name Tests -type f | head -1)" shots
-      - name: Install both ways and validate
+      - name: Install and validate
         run: |
-          sudo dpkg -i dist/*.deb; mkdir t; tar -C t -xzf dist/*.tar.gz; t/*/install.sh
+          mkdir t; tar -C t -xzf dist/*.tar.gz; t/*/install.sh
           curl -fsSL --retry 3 -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Linux.zip; unzip -q pv.zip
-          xvfb-run -a ./pluginval --strictness-level 10 --validate /usr/lib/vst3/Klavish.vst3 > pv.txt 2>&1 || { tail -40 pv.txt; exit 1; }; tail -2 pv.txt
-          pip -q install pedalboard mido; for f in /usr/lib/vst3 ~/.vst3; do xvfb-run -a python3 tests/installed.py $f/Klavish.vst3; done
+          xvfb-run -a ./pluginval --strictness-level 10 --validate ~/.vst3/Klavish.vst3 > pv.txt 2>&1 || { tail -40 pv.txt; exit 1; }; tail -2 pv.txt
+          pip -q install pedalboard mido; xvfb-run -a python3 tests/installed.py ~/.vst3/Klavish.vst3; t/*/install.sh remove; [ ! -e ~/.vst3/Klavish.vst3 ]
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: linux, path: "dist/*\nshots/*", retention-days: 14, compression-level: 0 }

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds Klavish for Mac and makes "Klavish <version>.pkg" in dist/. Needs the Command Line Tools (or Xcode), cmake and an internet connection the first time.
+# Builds Klavish for Mac and makes Klavish-Mac.pkg in dist/. Needs the Command Line Tools (or Xcode), cmake and an internet connection the first time.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 V=$(sed -n 's/^project(Klavish VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
@@ -29,5 +29,5 @@ cat > "$S/dist.xml" <<X
   <pkg-ref id="$ID.sounds" version="$V">sounds.pkg</pkg-ref><pkg-ref id="$ID.au" version="$V">au.pkg</pkg-ref><pkg-ref id="$ID.vst3" version="$V">vst3.pkg</pkg-ref>
 </installer-gui-script>
 X
-productbuild --distribution "$S/dist.xml" --resources "$S/res" --package-path "$S" "dist/Klavish-$V-Mac.pkg"
+productbuild --distribution "$S/dist.xml" --resources "$S/res" --package-path "$S" "dist/Klavish-Mac.pkg"
 rm -rf "$R" "$S"; ls -la dist

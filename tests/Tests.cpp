@@ -34,6 +34,17 @@ int main (int argc, char** argv)
         std::vector<N> notes; double end = 0; for (int t = 0; t < f.getNumTracks(); ++t) for (auto* e : *f.getTrack (t)) if (e->message.isNoteOn() && e->noteOffObject != nullptr) { const double a = e->message.getTimeStamp(), b = e->noteOffObject->message.getTimeStamp(); notes.push_back ({ a, b - a, e->message.getNoteNumber(), e->message.getVelocity() }); end = std::max (end, b); }
         const auto b = play (q, notes, end + 1); std::cout << argv[3] << " peak " << b.getMagnitude (0, b.getNumSamples()) << std::endl; save (b, juce::File (argv[3])); return 0;
     }
+    if (argc == 4 && juce::String (argv[1]) == "film")      // film <in.mid> <folder>: the window while it plays, 15 pictures a second
+    {
+        PianoProcessor q; set (q, "ending", 1); q.bank->want (0); q.bank->want (1); q.bank->waitFor (0); q.bank->waitFor (1); juce::MidiFile f; juce::FileInputStream in ((juce::File (argv[2]))); if (! in.openedOk() || ! f.readFrom (in)) return 1; f.convertTimestampTicksToSeconds(); juce::MidiMessageSequence all; for (int t = 0; t < f.getNumTracks(); ++t) all.addSequence (*f.getTrack (t), 0);
+        const juce::File to (argv[3]); to.createDirectory(); std::unique_ptr<juce::AudioProcessorEditor> e (q.createEditor()); auto* mm = juce::MessageManager::getInstance(); mm->runDispatchLoopUntil (300); const auto t0 = juce::Time::getMillisecondCounterHiRes(); int at = 0;
+        for (int i = 0; i < 120; ++i)
+        {
+            const double now = i / 15.0; if (i == 60) set (q, "sound", 3); for (; at < all.getNumEvents() && all.getEventTime (at) <= now; ++at) { const auto& m = all.getEventPointer (at)->message; if (m.isNoteOnOrOff()) q.keys.processNextMidiEvent (m); }
+            mm->runDispatchLoopUntil (std::max (1, (int) (t0 + now * 1000 + 66 - juce::Time::getMillisecondCounterHiRes()))); juce::FileOutputStream o (to.getChildFile (juce::String (i).paddedLeft ('0', 4) + ".png")); juce::PNGImageFormat().writeImageToStream (e->createComponentSnapshot (e->getLocalBounds(), true, 1), o);
+        }
+        return 0;
+    }
     PianoProcessor p; const auto t0 = juce::Time::getMillisecondCounterHiRes(); p.bank->want (0); p.bank->want (1); p.bank->waitFor (0); p.bank->waitFor (1);
     check (p.bank->state (0) == Bank::ready && p.bank->state (1) == Bank::ready, "both pianos load, in " + juce::String ((juce::Time::getMillisecondCounterHiRes() - t0) / 1000, 1) + " s"); if (bad) return 1;
     size_t bytes = 0; for (int w = 0; w < 2; ++w) for (auto& s : p.bank->get (w)->samples) bytes += s->data.size() * 2; std::cout << "      memory: " << (bytes >> 20) << " MB for both" << std::endl;
