@@ -60,7 +60,16 @@ int main (int argc, char** argv)
     { set (p, "ending", eTight); const std::vector<N> n { { .0, .3, 60, 100 }, { .11, .3, 67, 80 }, { .5, .2, 60, 120 } }; const auto a = play (p, n, 1, 48000, 512), b = play (p, n, 1, 48000, 37); float d = 0; for (int i = 0; i < 48000; ++i) d = std::max (d, std::abs (a.getSample (0, i) - b.getSample (0, i))); check (d < .01f, "same sound at any buffer size, largest difference " + juce::String (d, 5)); }
     for (double sr : { 44100., 96000. }) { const auto b = play (p, { { 0, 1.2, 69, 100 } }, 1.2, sr); check (std::abs (pitch (b, 440, sr)) <= 15, "in tune at " + juce::String (sr)); }
     { set (p, "sound", 2); set (p, "bright", 3.5f); juce::MemoryBlock m; p.getStateInformation (m); PianoProcessor q; q.setStateInformation (m.getData(), (int) m.getSize()); check (q.sound() == 2 && std::abs (q.params.getRawParameterValue ("bright")->load() - 3.5f) < .01f, "a saved song keeps the settings"); set (p, "bright", 0); set (p, "sound", 0); }
-    { std::unique_ptr<juce::AudioProcessorEditor> e (p.createEditor()); juce::MessageManager::getInstance()->runDispatchLoopUntil (400); juce::PNGImageFormat png; auto f = dir.getChildFile ("window.png"); f.deleteFile(); juce::FileOutputStream o (f); check (png.writeImageToStream (e->createComponentSnapshot (e->getLocalBounds(), true, 2), o), "the window opens"); }
+    {
+        std::unique_ptr<juce::AudioProcessorEditor> made (p.createEditor()); auto& e = dynamic_cast<PianoEditor&> (*made); const auto wait = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+        const auto shot = [&] (const char* name) { juce::PNGImageFormat png; auto f = dir.getChildFile (name); f.deleteFile(); juce::FileOutputStream o (f); return png.writeImageToStream (e.createComponentSnapshot (e.getLocalBounds(), true, 2), o); };
+        const auto set = [&] (const char* id, int v) { auto* q = p.params.getParameter (id); q->setValueNotifyingHost (q->convertTo0to1 ((float) v)); wait (50); };
+        set ("sound", 0); set ("ending", 1); wait (900); check (shot ("window.png"), "the window opens");
+        e.press ({ 820, 295 }); e.letGo(); wait (50); check (p.sound() == 1, "clicking a piano chooses it");
+        e.press ({ 100, 500 }); e.letGo(); wait (50); check (p.ending() == 0, "clicking an ending chooses it");
+        p.keys.reset(); e.press ({ 350, 430 }); int n = -1; for (int i = 0; i < 128; ++i) if (p.keys.isNoteOn (1, i)) n = i; check (n > 0, "clicking a key plays it"); wait (400); shot ("window-regular.png"); e.letGo(); check (! p.keys.isNoteOn (1, n), "letting go stops it");
+        set ("sound", 3); set ("ending", 2); wait (900); shot ("window-bell.png"); set ("sound", 2); wait (900); shot ("window-bright.png"); set ("sound", 0); set ("ending", 1);
+    }
     {   // the update notice, with a made-up newer version and no network
         updates::Config c; c.fake = "9.9.9"; updates::Checker u (c); check (u.notice() == "9.9.9", "a newer version is announced"); u.dismiss(); check (u.notice().isEmpty(), "Skip hides it");
         c.fake = "0.0.1"; updates::Checker old (c); check (old.notice().isEmpty(), "an older version is not");

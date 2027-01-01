@@ -5,7 +5,7 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release)
 endif()
-project(Klavish VERSION 0.1.0 LANGUAGES C CXX)
+project(Klavish VERSION 0.2.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -33,7 +33,7 @@ juce_add_plugin(Klavish
   PLUGIN_MANUFACTURER_CODE Dvis PLUGIN_CODE Klav
   FORMATS ${FORMATS} IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE NEEDS_CURL TRUE
   VST3_CATEGORIES Instrument Piano AU_MAIN_TYPE kAudioUnitType_MusicDevice)
-juce_add_binary_data(KlavishData SOURCES assets/Montserrat-Regular.ttf assets/Montserrat-Bold.ttf)
+juce_add_binary_data(KlavishData SOURCES assets/DelaGothicOne-Subset.ttf)
 
 set(DEFS JUCE_WEB_BROWSER=0 JUCE_USE_CURL=$<PLATFORM_ID:Linux> JUCE_LOAD_CURL_SO_LAZILY=1 JUCE_VST3_CAN_REPLACE_VST2=0 KLAVISH_VERSION="${PROJECT_VERSION}")
 set(LIBS KlavishData juce::juce_audio_utils juce::juce_recommended_config_flags)
@@ -51,4 +51,7 @@ if(BUILD_TESTS)
   target_include_directories(Tests PRIVATE Source)
   target_compile_definitions(Tests PRIVATE ${DEFS} JUCE_MODAL_LOOPS_PERMITTED=1 JucePlugin_Name="Klavish")
   target_link_libraries(Tests PRIVATE ${LIBS})
+  if(MSVC)
+    target_compile_options(Tests PRIVATE /utf-8)
+  endif()
 endif()
