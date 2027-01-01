@@ -8,7 +8,7 @@ jobs:
     env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
     steps:
       - uses: actions/checkout@v4
-        with: { ref: b5a63ea }
+        with: { ref: b5a63ea8e58c22dcbd206fce3c5506725d466fb6 }
       - run: |
           SHA=$(git rev-parse HEAD); mkdir out
           gh run download 53158107521 -n mac -D got/mac; gh run download 53159660729 -n windows -D got/windows; gh run download 53159660729 -n linux -D got/linux
