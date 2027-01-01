@@ -45,7 +45,7 @@ jobs:
       - name: Validate the installed plugin
         run: |
           P="/c/Program Files/Common Files/VST3/Klavish.vst3"; find "$P" -type f
-          curl -fsSL --retry 3 -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip; unzip -q pv.zip
+          curl -fsSL --retry 3 -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip; 7z x -y pv.zip > /dev/null
           ./pluginval.exe --strictness-level 10 --validate "$(cygpath -w "$P")" > pv.txt 2>&1 || { tail -40 pv.txt; exit 1; }; tail -2 pv.txt
           pip -q install pedalboard mido; python tests/installed.py "$(cygpath -w "$P")"
       - uses: actions/upload-artifact@v4
