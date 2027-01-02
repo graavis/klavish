@@ -34,13 +34,13 @@ int main (int argc, char** argv)
         std::vector<N> notes; double end = 0; for (int t = 0; t < f.getNumTracks(); ++t) for (auto* e : *f.getTrack (t)) if (e->message.isNoteOn() && e->noteOffObject != nullptr) { const double a = e->message.getTimeStamp(), b = e->noteOffObject->message.getTimeStamp(); notes.push_back ({ a, b - a, e->message.getNoteNumber(), e->message.getVelocity() }); end = std::max (end, b); }
         const auto b = play (q, notes, end + 1); std::cout << argv[3] << " peak " << b.getMagnitude (0, b.getNumSamples()) << std::endl; save (b, juce::File (argv[3])); return 0;
     }
-    if (argc == 4 && juce::String (argv[1]) == "film")      // film <in.mid> <folder>: the window while it plays, 15 pictures a second
+    if (argc >= 4 && juce::String (argv[1]) == "film")      // film <in.mid> <folder> [sound ending seconds]: the window while it plays, 15 pictures a second. Without the numbers it switches piano halfway
     {
-        PianoProcessor q; set (q, "ending", 1); q.bank->want (0); q.bank->want (1); q.bank->waitFor (0); q.bank->waitFor (1); juce::MidiFile f; juce::FileInputStream in ((juce::File (argv[2]))); if (! in.openedOk() || ! f.readFrom (in)) return 1; f.convertTimestampTicksToSeconds(); juce::MidiMessageSequence all; for (int t = 0; t < f.getNumTracks(); ++t) all.addSequence (*f.getTrack (t), 0);
+        const auto num = [&] (int i, int other) { return argc == 7 ? juce::String (argv[i]).getIntValue() : other; }; PianoProcessor q; set (q, "sound", (float) num (4, 0)); set (q, "ending", (float) num (5, 1)); q.bank->want (0); q.bank->want (1); q.bank->waitFor (0); q.bank->waitFor (1); juce::MidiFile f; juce::FileInputStream in ((juce::File (argv[2]))); if (! in.openedOk() || ! f.readFrom (in)) return 1; f.convertTimestampTicksToSeconds(); juce::MidiMessageSequence all; for (int t = 0; t < f.getNumTracks(); ++t) all.addSequence (*f.getTrack (t), 0);
         const juce::File to (argv[3]); to.createDirectory(); std::unique_ptr<juce::AudioProcessorEditor> e (q.createEditor()); auto* mm = juce::MessageManager::getInstance(); mm->runDispatchLoopUntil (300); const auto t0 = juce::Time::getMillisecondCounterHiRes(); int at = 0;
-        for (int i = 0; i < 120; ++i)
+        for (int i = 0; i < num (6, 8) * 15; ++i)
         {
-            const double now = i / 15.0; if (i == 60) set (q, "sound", 3); for (; at < all.getNumEvents() && all.getEventTime (at) <= now; ++at) { const auto& m = all.getEventPointer (at)->message; if (m.isNoteOnOrOff()) q.keys.processNextMidiEvent (m); }
+            const double now = i / 15.0; if (i == 60 && argc == 4) set (q, "sound", 3); for (; at < all.getNumEvents() && all.getEventTime (at) <= now; ++at) { const auto& m = all.getEventPointer (at)->message; if (m.isNoteOnOrOff()) q.keys.processNextMidiEvent (m); }
             mm->runDispatchLoopUntil (std::max (1, (int) (t0 + now * 1000 + 66 - juce::Time::getMillisecondCounterHiRes()))); juce::FileOutputStream o (to.getChildFile (juce::String (i).paddedLeft ('0', 4) + ".png")); juce::PNGImageFormat().writeImageToStream (e->createComponentSnapshot (e->getLocalBounds(), true, 1), o);
         }
         return 0;
