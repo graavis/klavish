@@ -5,7 +5,7 @@ new=@VERSION@; plug=/Library/Audio/Plug-Ins
 field() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist" 2>/dev/null; }
 clean() {
     [ -d "$1" ] || return 0
-    find "$1/" -maxdepth 3 -type d \( -name '*.component' -o -name '*.vst3' \) -prune 2>/dev/null | while IFS= read -r f; do
+    find "$1/" -mindepth 1 -maxdepth 3 -type d \( -name '*.component' -o -name '*.vst3' \) -prune 2>/dev/null | while IFS= read -r f; do
         [ "$(field "$f" CFBundleIdentifier)" = com.davis.klavish ] || continue
         if [ "$f" -ef "$plug/Components/Klavish.component" ] || [ "$f" -ef "$plug/VST3/Klavish.vst3" ]; then [ "$(field "$f" CFBundleShortVersionString)" != "$new" ] || continue; fi
         echo "Klavish: removing the old copy $f"; rm -rf "$f"

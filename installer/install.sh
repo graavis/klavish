@@ -14,10 +14,10 @@ echo "Klavish is installed in $to"
 # Any other copy goes, so music apps find only the new one. A copy is known by the plugin's own ID, not by its file name.
 for d in "$dir" /usr/lib/vst3 /usr/local/lib/vst3; do
     [ -d "$d" ] || continue
-    find "$d/" -maxdepth 3 -type d -name '*.vst3' -prune 2>/dev/null | while IFS= read -r f; do
+    find "$d/" -mindepth 1 -maxdepth 3 -type d -name '*.vst3' -prune 2>/dev/null | while IFS= read -r f; do
         [ "$f" -ef "$to" ] && continue
         grep -qs ABCDEF019182FAEB447669734B6C6176 "$f/Contents/Resources/moduleinfo.json" "$f/Contents/moduleinfo.json" || continue
-        if rm -rf "$f" 2>/dev/null; then echo "Removed the old copy $f"; else echo "There is an old copy in $f. Remove it with: sudo rm -r \"$f\""; fi
+        if rm -rf "$f" 2>/dev/null; then echo "Removed the old copy $f"; up=$(dirname "$f"); [ "$up" -ef "$d" ] || rmdir "$up" 2>/dev/null || true; else echo "There is an old copy in $f. Remove it with: sudo rm -r \"$f\""; fi
     done
 done
 echo "Restart your music app. If Klavish is missing there, rescan plug-ins."
