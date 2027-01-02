@@ -49,8 +49,12 @@ jobs:
         run: |
           V=$(sed -n 's/^project(Klavish VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt); P=/Library/Audio/Plug-Ins
           v/bin/python tests/updated.py check $P/VST3/Klavish.vst3 st/vst3 $V; v/bin/python tests/updated.py check $P/Components/Klavish.component st/au $V
-          bash reaper.sh open vst3 VST3i:Klavish; bash reaper.sh open au AUi:Klavish
-          "$(find build-mac -name Tests -type f -perm +111 | head -1)" updates
+          rm -rf ~/Library/Audio/Plug-Ins/VST3/Other.vst3      # it stood in for another plugin above, but it is a copy of the old Klavish, and REAPER would open that one
+          bash reaper.sh open vst3 VST3i:Klavish; bash reaper.sh open au AUi:Klavish; grep -q "from $P/VST3/Klavish.vst3" r/vst3/open.txt
+      - name: Ask the real GitHub for a newer version
+        run: |
+          T=$(find build-mac -name Tests -type f -perm +111 | head -1); ok=; for i in 1 2 3; do "$T" updates && { ok=1; break; }; sleep 20; done
+          if [ -z "$ok" ]; then curl -s -o /dev/null -D h.txt https://api.github.com/repos/graavis/klavish/releases/latest || true; grep -iE '^HTTP|ratelimit' h.txt; grep -qi '^x-ratelimit-remaining: 0' h.txt; echo "::warning::the update notice was not tested: GitHub has no questions left for this shared machine"; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: mac, path: "dist/*\nlogs/*\nshots/*\nr/**", retention-days: 14, compression-level: 0 }
