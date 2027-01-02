@@ -12,7 +12,7 @@ The name is *klaviš*, Latvian slang for a piano. The eye is there because a pia
 
 ## Hear it
 
-Press a picture to see and hear that piano play. Each one got its own little tune.
+Press a picture to see and hear that piano play. Each one got its own little tune. If GitHub gets shy and only shows *View raw*, press that and you get the file.
 
 | | |
 |:---:|:---:|
