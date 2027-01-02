@@ -4,7 +4,7 @@ name: Try the Mac update
     branches:
     - claude/windows-probe
 permissions:
-  contents: read
+  contents: write
   actions: read
 env:
   OLD: https://github.com/graavis/klavish/releases/download/v0.2.0
@@ -14,10 +14,16 @@ env:
 jobs:
   mac:
     runs-on: macos-15
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
-    - uses: actions/checkout@v4
-    - run: gh run download 53296104281 -n mac -D got; mkdir -p dist logs; cp got/dist/* dist/; ls -la dist
+    - &id001
+      uses: actions/checkout@v4
+    - name: Get the built installer, build the test program
+      run: 'gh run download 53298329106 -n mac -D got; mkdir -p dist logs; cp got/dist/* dist/; ls -la dist; shasum -a 256 dist/*
+
+        cmake -S . -B build-mac -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON > /dev/null
+
+        cmake --build build-mac --parallel "$(sysctl -n hw.ncpu)" --target Tests | tail -2'
     - name: Install 0.2.0 and make songs with it
       run: 'curl -fsSL --retry 3 -o old.pkg $OLD/Klavish-Mac.pkg; sudo installer -pkg old.pkg -target /; P=/Library/Audio/Plug-Ins; U=~/Library/Audio/Plug-Ins; S=~/"Library/Application Support/Klavish"; mkdir -p st r/au r/vst3
 
@@ -83,19 +89,120 @@ jobs:
 
         v/bin/python tests/updated.py check $P/VST3/Klavish.vst3 st/vst3 $V; v/bin/python tests/updated.py check $P/Components/Klavish.component st/au $V
 
-        bash reaper.sh open vst3 VST3i:Klavish; bash reaper.sh open au AUi:Klavish
+        rm -rf ~/Library/Audio/Plug-Ins/VST3/Other.vst3      # it stood in for another plugin above, but it is a copy of the old Klavish, and REAPER would open that one
+
+        bash reaper.sh open vst3 VST3i:Klavish; bash reaper.sh open au AUi:Klavish; grep -q "from $P/VST3/Klavish.vst3" r/vst3/open.txt
 
         '
-    - uses: actions/upload-artifact@v4
-      if: always()
+    - name: Ask the real GitHub for a newer version
+      run: 'T=$(find build-mac -name Tests -type f -perm +111 | head -1); ok=; for i in 1 2 3; do "$T" updates && { ok=1; break; }; sleep 20; done
+
+        if [ -z "$ok" ]; then curl -s -o /dev/null -D h.txt https://api.github.com/repos/graavis/klavish/releases/latest || true; grep -iE ''^HTTP|ratelimit'' h.txt; grep -qi ''^x-ratelimit-remaining: 0'' h.txt; echo "::warning::the update notice was not tested: GitHub has no questions left for this shared machine"; fi
+
+        '
+  mac14:
+    runs-on: macos-14
+    timeout-minutes: 30
+    steps:
+    - *id001
+    - name: Get the built installer, build the test program
+      run: 'gh run download 53298329106 -n mac -D got; mkdir -p dist logs; cp got/dist/* dist/; ls -la dist; shasum -a 256 dist/*
+
+        cmake -S . -B build-mac -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON > /dev/null
+
+        cmake --build build-mac --parallel "$(sysctl -n hw.ncpu)" --target Tests | tail -2'
+    - name: Install 0.2.0 and make songs with it
+      run: 'curl -fsSL --retry 3 -o old.pkg $OLD/Klavish-Mac.pkg; sudo installer -pkg old.pkg -target /; P=/Library/Audio/Plug-Ins; U=~/Library/Audio/Plug-Ins; S=~/"Library/Application Support/Klavish"; mkdir -p st r/au r/vst3
+
+        python3 -m venv v; v/bin/pip -q install pedalboard mido
+
+        v/bin/python tests/updated.py save $P/VST3/Klavish.vst3 st/vst3; v/bin/python tests/updated.py save $P/Components/Klavish.component st/au
+
+        p=$(curl -fsSL https://www.reaper.fm/download.php | grep -oE ''files/[0-9.x]+/reaper[0-9]+_universal\.dmg'' | head -1); curl -fsSLo reaper.dmg "https://www.reaper.fm/$p"
+
+        yes | PAGER=cat hdiutil attach reaper.dmg -nobrowse -mountpoint /tmp/reaper > /dev/null; cp -R /tmp/reaper/REAPER.app /Applications/; R=~/"Library/Application Support/REAPER"; mkdir -p "$R/Scripts"; cp tests/reaper.lua "$R/Scripts/__startup.lua"      # REAPER runs this by itself when it starts
+
+        cat > reaper.sh <<''S''
+
+        export KLAVISH_MODE=$1 KLAVISH_DIR=$PWD/r/$2 KLAVISH_FX=$3; f=$KLAVISH_DIR/$1.txt; printf ''[REAPER]\nverchk=0\n'' > ~/"Library/Application Support/REAPER/reaper.ini"; /Applications/REAPER.app/Contents/MacOS/REAPER -nosplash > /dev/null 2>&1 & p=$!
+
+        for i in $(seq 60); do sleep 1; osascript -e ''tell application "System Events" to tell process "REAPER" to repeat with w in windows'' -e ''if exists button "No" of w then click button "No" of w'' -e ''end repeat'' > /dev/null 2>&1; grep -qE ''^done|FAIL'' "$f" 2>/dev/null && break; done; sleep 1; kill -9 $p; cat "$f"; grep -q ''^done'' "$f" && ! grep -q FAIL "$f"
+
+        S
+
+        bash reaper.sh make vst3 VST3i:Klavish; bash reaper.sh make au AUi:Klavish
+
+        # old copies in the user''s folder, one of them in a folder with the old maker''s name, one renamed; and things that must stay
+
+        mkdir -p $U/Components $U/VST3/Dāvis "$S"; ditto $P/Components/Klavish.component $U/Components/Klavish.component; ditto $P/VST3/Klavish.vst3 $U/VST3/Dāvis/Klavish.vst3; ditto $P/VST3/Klavish.vst3 "$U/VST3/Klavish old.vst3"; cp "/Library/Application Support/Klavish/"*.piano "$S/"
+
+        ditto $P/VST3/Klavish.vst3 "$U/VST3/Other.vst3"; plutil -replace CFBundleIdentifier -string com.example.other "$U/VST3/Other.vst3/Contents/Info.plist"; echo ''{"off":true}'' > "$S/updates.json"
+
+        '
+    - name: Update, and check that only the new one is left
+      run: 'sudo installer -pkg dist/Klavish-Mac.pkg -target /; V=$(sed -n ''s/^project(Klavish VERSION \([0-9.]*\).*/\1/p'' CMakeLists.txt); P=/Library/Audio/Plug-Ins
+
+        find /Library/Audio/Plug-Ins ~/Library/Audio/Plug-Ins -maxdepth 4 \( -name ''*.component'' -o -name ''*.vst3'' \) -prune | while read -r f; do echo "$(/usr/libexec/PlistBuddy -c ''Print :CFBundleIdentifier'' "$f/Contents/Info.plist") $(/usr/libexec/PlistBuddy -c ''Print :CFBundleShortVersionString'' "$f/Contents/Info.plist") $f"; done | tee found.txt
+
+        [ "$(grep -c ''^com.davis.klavish '' found.txt)" = 2 ]; grep -q "^com.davis.klavish $V $P/Components/Klavish.component" found.txt; grep -q "^com.davis.klavish $V $P/VST3/Klavish.vst3" found.txt; grep -q ''^com.example.other'' found.txt
+
+        S=~/"Library/Application Support/Klavish"; ls "$S"; grep -q off "$S/updates.json"; [ -z "$(ls "$S" | grep piano)" ]; [ ! -e ~/Library/Audio/Plug-Ins/VST3/Dāvis ]; echo "ok: one Audio Unit and one VST3 are left, the settings and the other plugin stayed"
+
+        plutil -p $P/Components/Klavish.component/Contents/Info.plist | grep -E ''"(name|manufacturer|subtype|type)"'' | tee au.txt; grep -q "\"$MAKER: Klavish\"" au.txt; grep ''"Vendor"'' $P/VST3/Klavish.vst3/Contents/Resources/moduleinfo.json | sort | uniq -c
+
+        if grep ''"Vendor"'' $P/VST3/Klavish.vst3/Contents/Resources/moduleinfo.json | grep -v "\"$MAKER\""; then exit 1; fi; for f in $P/Components/Klavish.component $P/VST3/Klavish.vst3; do if LC_ALL=C grep -qE $''D(a|\xc4\x81)vis'' "$f/Contents/MacOS/Klavish"; then echo "FAIL the old name is still in $f"; exit 1; fi; done
+
+        '
+    - name: Apple's and Tracktion's validators
+      run: 'ls -la "/Library/Application Support/Klavish"
+
+        lipo -archs /Library/Audio/Plug-Ins/Components/Klavish.component/Contents/MacOS/Klavish
+
+        mkdir -p logs; killall -9 AudioComponentRegistrar || true
+
+        for i in 1 2 3 4 5 6; do auval -a | grep -q "aumu Klav Dvis" && break; sleep 5; done; auval -a | grep "aumu Klav Dvis" | tee a.txt; [ "$(wc -l < a.txt)" -eq 1 ]; grep -q "$MAKER: Klavish" a.txt
+
+        auval -strict -v aumu Klav Dvis > logs/auval.txt || true; tail -25 logs/auval.txt; grep -q "AU VALIDATION SUCCEEDED" logs/auval.txt
+
+        curl -fsSL --retry 3 -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip; unzip -q pv.zip
+
+        for f in Components/Klavish.component VST3/Klavish.vst3; do pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --validate "/Library/Audio/Plug-Ins/$f" > logs/pv.txt 2>&1 || { tail -40 logs/pv.txt; exit 1; }; tail -2 logs/pv.txt; done
+
+        v/bin/python tests/installed.py /Library/Audio/Plug-Ins/VST3/Klavish.vst3
+
+        '
+    - name: Open the songs made with 0.2.0
+      run: 'V=$(sed -n ''s/^project(Klavish VERSION \([0-9.]*\).*/\1/p'' CMakeLists.txt); P=/Library/Audio/Plug-Ins
+
+        v/bin/python tests/updated.py check $P/VST3/Klavish.vst3 st/vst3 $V; v/bin/python tests/updated.py check $P/Components/Klavish.component st/au $V
+
+        rm -rf ~/Library/Audio/Plug-Ins/VST3/Other.vst3      # it stood in for another plugin above, but it is a copy of the old Klavish, and REAPER would open that one
+
+        bash reaper.sh open vst3 VST3i:Klavish; bash reaper.sh open au AUi:Klavish; grep -q "from $P/VST3/Klavish.vst3" r/vst3/open.txt
+
+        '
+    - name: Ask the real GitHub for a newer version
+      run: 'T=$(find build-mac -name Tests -type f -perm +111 | head -1); ok=; for i in 1 2 3; do "$T" updates && { ok=1; break; }; sleep 20; done
+
+        if [ -z "$ok" ]; then curl -s -o /dev/null -D h.txt https://api.github.com/repos/graavis/klavish/releases/latest || true; grep -iE ''^HTTP|ratelimit'' h.txt; grep -qi ''^x-ratelimit-remaining: 0'' h.txt; echo "::warning::the update notice was not tested: GitHub has no questions left for this shared machine"; fi
+
+        '
+  draft:
+    needs:
+    - mac
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+    - uses: actions/checkout@v4
       with:
-        name: mac-tested
-        path: 'dist/*
+        ref: main
+    - run: for a in mac windows linux; do gh run download 53298329106 -n $a -D got/$a; done
+    - run: 'V=$(sed -n ''s/^project(Klavish VERSION \([0-9.]*\).*/\1/p'' CMakeLists.txt); mkdir out; cp got/*/dist/* out/; (cd out; sha256sum * | tee ../SHA256SUMS.txt); ls -la out
 
-          logs/*
+        gh release create "v$V" --draft --target "$(git rev-parse HEAD)" --title "Klavish $V" --notes-file installer/release-notes.md out/* SHA256SUMS.txt
 
-          shots/*
-
-          r/**'
-        retention-days: 14
-        compression-level: 0
+        '
