@@ -1,3 +1,5 @@
 Klavish is a dry piano plugin: add your own reverb.
 
-Quit your music app before you install. In Logic Pro, look under AU Instruments > Dāvis > Klavish.
+Quit your music app before you install. In Logic Pro, look under AU Instruments > internetadraugi > Klavish.
+
+This replaces any older Klavish on this Mac. Your songs keep their settings.

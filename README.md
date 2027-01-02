@@ -40,11 +40,11 @@ A dry piano plugin whose notes can stop the moment you let go, made for Vocaloid
 
 The Mac and Windows installers are not signed, so your computer will warn you the first time.
 
-- **Mac:** close your music app and open the `.pkg`. If macOS blocks it, go to System Settings > Privacy & Security and choose Open Anyway. In Logic, Klavish is then under AU Instruments > Dāvis.
+- **Mac:** close your music app and open the `.pkg`. If macOS blocks it, go to System Settings > Privacy & Security and choose Open Anyway. In Logic, Klavish is then under AU Instruments > internetadraugi.
 - **Windows:** close your music app and open the `.exe`. If Windows says it protected your PC, choose More info, then Run anyway.
 - **Linux:** close your music app and unpack the download. In a terminal in that folder, run `./install.sh`. It puts Klavish in `~/.vst3` and needs no administrator rights. `./install.sh remove` takes it out again.
 
-Updating? Install over the old version. You can check your download against `SHA256SUMS.txt` under [Releases](../../releases).
+Updating? Just install the new version. It replaces the old one, also a copy in your own plugin folder, and your songs and settings stay. Klavish is listed under **internetadraugi** since 0.2.1; before that it was under Dāvis or Davis. You can check your download against `SHA256SUMS.txt` under [Releases](../../releases).
 
 ## New versions
 
@@ -52,7 +52,7 @@ When a newer Klavish is out, a small notice in the corner of its window says so,
 
 ## What has been tested
 
-Every release is built and tested on Mac, Windows and Linux [by GitHub](../../actions). That includes Klavish's own tests, Apple's `auval` for the Audio Unit, pluginval at its strictest level, and playing a note through the installed plugin. The music apps in the table are not part of these tests. If Klavish misbehaves in yours, please [open an issue](../../issues).
+Every release is built and tested on Mac, Windows and Linux [by GitHub](../../actions). That includes Klavish's own tests, Apple's `auval` for the Audio Unit, pluginval at its strictest level, and playing a note through the installed plugin. Each run also installs 0.2.0, updates it, checks that only the new version is left, and opens REAPER projects made with 0.2.0. Apart from REAPER, the music apps in the table are not part of these tests. If Klavish misbehaves in yours, please [open an issue](../../issues).
 
 ## Build
 

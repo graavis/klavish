@@ -5,7 +5,7 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release)
 endif()
-project(Klavish VERSION 0.2.0 LANGUAGES C CXX)
+project(Klavish VERSION 0.2.1 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -27,12 +27,8 @@ if(APPLE)
   list(APPEND FORMATS AU)
 endif()
 
-# VST3 keeps the maker's name in plain ASCII, and on Windows the letter with a line over it turned into a broken character
-if(APPLE)
-  set(MAKER "Dāvis")
-else()
-  set(MAKER "Davis")
-endif()
+# The maker, as music apps list it. Plain ASCII, because VST3 can't hold other letters. It can change; the codes and the bundle ID below can't.
+set(MAKER "internetadraugi")
 
 # The IDs and the name must never change after the first release.
 juce_add_plugin(Klavish

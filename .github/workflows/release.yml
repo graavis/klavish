@@ -1,6 +1,7 @@
 name: Release
 on: workflow_dispatch      # by hand: builds and tests the installers, then puts them up as a draft release
 permissions: { contents: read }
+env: { OLD: "https://github.com/graavis/klavish/releases/download/v0.2.0", MAKER: internetadraugi }      # the version that the tests update from, and the name that music apps should list
 jobs:
   mac:
     runs-on: macos-15
@@ -11,20 +12,48 @@ jobs:
         run: CMAKE_ARGS=-DBUILD_TESTS=ON TARGETS=Tests ./installer/build-mac.sh
       - name: Klavish's own tests
         run: KLAVISH_SAMPLES="$PWD/assets/samples" "$(find build-mac -name Tests -type f -perm +111 | head -1)" shots
-      - name: Install it, then Apple's and Tracktion's validators
-        if: success() || failure()
+      - name: Install 0.2.0 and make songs with it
         run: |
-          sudo installer -pkg dist/*.pkg -target /; ls -la "/Library/Application Support/Klavish"
+          curl -fsSL --retry 3 -o old.pkg $OLD/Klavish-Mac.pkg; sudo installer -pkg old.pkg -target /; P=/Library/Audio/Plug-Ins; U=~/Library/Audio/Plug-Ins; S=~/"Library/Application Support/Klavish"; mkdir -p st r/au r/vst3
+          python3 -m venv v; v/bin/pip -q install pedalboard mido
+          v/bin/python tests/updated.py save $P/VST3/Klavish.vst3 st/vst3; v/bin/python tests/updated.py save $P/Components/Klavish.component st/au
+          p=$(curl -fsSL https://www.reaper.fm/download.php | grep -oE 'files/[0-9.x]+/reaper[0-9]+_universal\.dmg' | head -1); curl -fsSLo reaper.dmg "https://www.reaper.fm/$p"
+          yes | PAGER=cat hdiutil attach reaper.dmg -nobrowse -mountpoint /tmp/reaper > /dev/null; cp -R /tmp/reaper/REAPER.app /Applications/; R=~/"Library/Application Support/REAPER"; mkdir -p "$R/Scripts"; cp tests/reaper.lua "$R/Scripts/__startup.lua"      # REAPER runs this by itself when it starts
+          cat > reaper.sh <<'S'
+          export KLAVISH_MODE=$1 KLAVISH_DIR=$PWD/r/$2 KLAVISH_FX=$3; f=$KLAVISH_DIR/$1.txt; printf '[REAPER]\nverchk=0\n' > ~/"Library/Application Support/REAPER/reaper.ini"; /Applications/REAPER.app/Contents/MacOS/REAPER -nosplash > /dev/null 2>&1 & p=$!
+          for i in $(seq 60); do sleep 1; osascript -e 'tell application "System Events" to tell process "REAPER" to repeat with w in windows' -e 'if exists button "No" of w then click button "No" of w' -e 'end repeat' > /dev/null 2>&1; grep -qE '^done|FAIL' "$f" 2>/dev/null && break; done; sleep 1; kill -9 $p; cat "$f"; grep -q '^done' "$f" && ! grep -q FAIL "$f"
+          S
+          bash reaper.sh make vst3 VST3i:Klavish; bash reaper.sh make au AUi:Klavish
+          # old copies in the user's folder, one of them in a folder with the old maker's name, one renamed; and things that must stay
+          mkdir -p $U/Components $U/VST3/Dāvis "$S"; ditto $P/Components/Klavish.component $U/Components/Klavish.component; ditto $P/VST3/Klavish.vst3 $U/VST3/Dāvis/Klavish.vst3; ditto $P/VST3/Klavish.vst3 "$U/VST3/Klavish old.vst3"; cp "/Library/Application Support/Klavish/"*.piano "$S/"
+          ditto $P/VST3/Klavish.vst3 "$U/VST3/Other.vst3"; plutil -replace CFBundleIdentifier -string com.example.other "$U/VST3/Other.vst3/Contents/Info.plist"; echo '{"off":true}' > "$S/updates.json"
+      - name: Update, and check that only the new one is left
+        run: |
+          sudo installer -pkg dist/Klavish-Mac.pkg -target /; V=$(sed -n 's/^project(Klavish VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt); P=/Library/Audio/Plug-Ins
+          find /Library/Audio/Plug-Ins ~/Library/Audio/Plug-Ins -maxdepth 4 \( -name '*.component' -o -name '*.vst3' \) -prune | while read -r f; do echo "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$f/Contents/Info.plist") $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$f/Contents/Info.plist") $f"; done | tee found.txt
+          [ "$(grep -c '^com.davis.klavish ' found.txt)" = 2 ]; grep -q "^com.davis.klavish $V $P/Components/Klavish.component" found.txt; grep -q "^com.davis.klavish $V $P/VST3/Klavish.vst3" found.txt; grep -q '^com.example.other' found.txt
+          S=~/"Library/Application Support/Klavish"; ls "$S"; grep -q off "$S/updates.json"; [ -z "$(ls "$S" | grep piano)" ]; [ ! -e ~/Library/Audio/Plug-Ins/VST3/Dāvis ]; echo "ok: one Audio Unit and one VST3 are left, the settings and the other plugin stayed"
+          plutil -p $P/Components/Klavish.component/Contents/Info.plist | grep -E '"(name|manufacturer|subtype|type)"' | tee au.txt; grep -q "\"$MAKER: Klavish\"" au.txt; grep '"Vendor"' $P/VST3/Klavish.vst3/Contents/Resources/moduleinfo.json | sort | uniq -c
+          if grep '"Vendor"' $P/VST3/Klavish.vst3/Contents/Resources/moduleinfo.json | grep -v "\"$MAKER\""; then exit 1; fi; for f in $P/Components/Klavish.component $P/VST3/Klavish.vst3; do if LC_ALL=C grep -qE $'D(a|\xc4\x81)vis' "$f/Contents/MacOS/Klavish"; then echo "FAIL the old name is still in $f"; exit 1; fi; done
+      - name: Apple's and Tracktion's validators
+        run: |
+          ls -la "/Library/Application Support/Klavish"
           lipo -archs /Library/Audio/Plug-Ins/Components/Klavish.component/Contents/MacOS/Klavish
           mkdir -p logs; killall -9 AudioComponentRegistrar || true
-          for i in 1 2 3 4 5 6; do auval -a | grep -q "aumu Klav Dvis" && break; sleep 5; done
+          for i in 1 2 3 4 5 6; do auval -a | grep -q "aumu Klav Dvis" && break; sleep 5; done; auval -a | grep "aumu Klav Dvis" | tee a.txt; [ "$(wc -l < a.txt)" -eq 1 ]; grep -q "$MAKER: Klavish" a.txt
           auval -strict -v aumu Klav Dvis > logs/auval.txt || true; tail -25 logs/auval.txt; grep -q "AU VALIDATION SUCCEEDED" logs/auval.txt
           curl -fsSL --retry 3 -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip; unzip -q pv.zip
           for f in Components/Klavish.component VST3/Klavish.vst3; do pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --validate "/Library/Audio/Plug-Ins/$f" > logs/pv.txt 2>&1 || { tail -40 logs/pv.txt; exit 1; }; tail -2 logs/pv.txt; done
-          python3 -m venv v; v/bin/pip -q install pedalboard mido; v/bin/python tests/installed.py /Library/Audio/Plug-Ins/VST3/Klavish.vst3
+          v/bin/python tests/installed.py /Library/Audio/Plug-Ins/VST3/Klavish.vst3
+      - name: Open the songs made with 0.2.0
+        run: |
+          V=$(sed -n 's/^project(Klavish VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt); P=/Library/Audio/Plug-Ins
+          v/bin/python tests/updated.py check $P/VST3/Klavish.vst3 st/vst3 $V; v/bin/python tests/updated.py check $P/Components/Klavish.component st/au $V
+          bash reaper.sh open vst3 VST3i:Klavish; bash reaper.sh open au AUi:Klavish
+          "$(find build-mac -name Tests -type f -perm +111 | head -1)" updates
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: mac, path: "dist/*\nlogs/*\nshots/*", retention-days: 14, compression-level: 0 }
+        with: { name: mac, path: "dist/*\nlogs/*\nshots/*\nr/**", retention-days: 14, compression-level: 0 }
   windows:
     runs-on: windows-2022
     timeout-minutes: 40
@@ -41,14 +70,45 @@ jobs:
           $v = [regex]::Match((Get-Content CMakeLists.txt -Raw), 'project\(Klavish VERSION ([0-9.]+)').Groups[1].Value
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"; if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress }
           & $iscc "/DV=$v" installer\windows.iss; if ($LASTEXITCODE) { exit 1 }
-          $p = Start-Process (Get-Item dist\*.exe) '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru; if ($p.ExitCode) { exit 1 }
+      - name: Install 0.2.0 and make songs with it
+        shell: pwsh
+        run: |
+          curl.exe -fsSLo old.exe "$env:OLD/Klavish-Windows.exe"; $p = Start-Process .\old.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru; if ($p.ExitCode) { exit 1 }
+          pip -q install pedalboard mido; $vst = 'C:\Program Files\Common Files\VST3'; mkdir st, r | Out-Null
+          python tests/updated.py save "$vst\Klavish.vst3\Contents\x86_64-win\Klavish.vst3" st/vst3; if ($LASTEXITCODE) { exit 1 }
+          $d = curl.exe -fsSL https://www.reaper.fm/download.php | Select-String -Pattern 'files/[0-9.x]+/reaper[0-9]+_x64-install\.exe' | Select-Object -First 1
+          curl.exe -fsSLo reaper.exe "https://www.reaper.fm/$($d.Matches[0].Value)"; Start-Process .\reaper.exe /S -Wait
+          mkdir "$env:APPDATA\REAPER\Scripts" -Force | Out-Null; Copy-Item tests/reaper.lua "$env:APPDATA\REAPER\Scripts\__startup.lua"
+          ./tests/reaper.ps1 make; if ($LASTEXITCODE) { exit 1 }
+          # old copies for this user only and in a folder with the old maker's name, and things that must stay
+          $u = "$env:LOCALAPPDATA\Programs\Common\VST3"; mkdir "$u\Other.vst3\Contents\Resources", "$vst\Davis", "$env:APPDATA\Klavish" -Force | Out-Null
+          Copy-Item "$vst\Klavish.vst3" "$u\Klavish.vst3" -Recurse; Copy-Item "$vst\Klavish.vst3" "$vst\Davis\Klavish old.vst3" -Recurse
+          '{ "Name": "Other" }' | Set-Content "$u\Other.vst3\Contents\Resources\moduleinfo.json"; '{"off":true}' | Set-Content "$env:APPDATA\Klavish\updates.json"
+      - name: Update, and check that only the new one is left
+        shell: pwsh
+        run: |
+          $p = Start-Process .\dist\Klavish-Windows.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=setup.log' -Wait -PassThru; if ($p.ExitCode) { exit 1 }; Select-String 'old copy|Could not' setup.log | ForEach-Object Line
+          $v = [regex]::Match((Get-Content CMakeLists.txt -Raw), 'project\(Klavish VERSION ([0-9.]+)').Groups[1].Value; $vst = 'C:\Program Files\Common Files\VST3'; $u = "$env:LOCALAPPDATA\Programs\Common\VST3"
+          $f = @(Get-ChildItem 'C:\Program Files\Common Files','C:\Program Files (x86)\Common Files',$env:LOCALAPPDATA -Recurse -Filter 'Klavish*.vst3' -File -ErrorAction SilentlyContinue); $f.FullName
+          $a = @(Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*','HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -like 'Klavish*'); $a | Format-List DisplayName,DisplayVersion,Publisher
+          if ($f.Count -ne 1 -or $a.Count -ne 1 -or $a[0].DisplayVersion -ne $v -or $a[0].Publisher -ne $env:MAKER) { 'FAIL there should be exactly one Klavish'; exit 1 }
+          if (!(Test-Path "$u\Other.vst3\Contents\Resources\moduleinfo.json") -or !(Test-Path "$env:APPDATA\Klavish\updates.json") -or (Test-Path "$vst\Davis")) { 'FAIL something else went, or the old folder stayed'; exit 1 }
+          $i = $f[0].VersionInfo; $i | Format-List CompanyName,FileDescription,FileVersion,LegalCopyright,ProductName; if ($i.CompanyName -ne $env:MAKER -or $i.FileVersion -notlike "$v*") { 'FAIL wrong name or version in the file'; exit 1 }
+          $m = @(Select-String '"Vendor": "(.*)"' "$vst\Klavish.vst3\Contents\Resources\moduleinfo.json" | ForEach-Object { $_.Matches[0].Groups[1].Value }); $m; if ($m.Count -lt 3 -or ($m | Where-Object { $_ -ne $env:MAKER })) { 'FAIL wrong maker'; exit 1 }
+          'ok: one Klavish is left, the settings and the other plugin stayed'
       - name: Validate the installed plugin
         run: |
           P="/c/Program Files/Common Files/VST3/Klavish.vst3"; find "$P" -type f
           curl -fsSL --retry 3 -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip; 7z x -y pv.zip > /dev/null
           ./pluginval.exe --strictness-level 10 --validate "$(cygpath -w "$P")" > pv.txt 2>&1 || { tail -40 pv.txt; exit 1; }; tail -2 pv.txt
-          pip -q install pedalboard mido; grep -m1 '"Vendor": "Davis"' "$P/Contents/Resources/moduleinfo.json"
           python tests/installed.py "$(cygpath -w "$P/Contents/x86_64-win/Klavish.vst3")"; python tests/installed.py "$(cygpath -w "$P")" || echo "::warning::not loaded from its folder"
+      - name: Open the songs made with 0.2.0
+        shell: pwsh
+        run: |
+          $v = [regex]::Match((Get-Content CMakeLists.txt -Raw), 'project\(Klavish VERSION ([0-9.]+)').Groups[1].Value
+          python tests/updated.py check 'C:\Program Files\Common Files\VST3\Klavish.vst3\Contents\x86_64-win\Klavish.vst3' st/vst3 $v; if ($LASTEXITCODE) { exit 1 }
+          ./tests/reaper.ps1 open; if ($LASTEXITCODE) { exit 1 }
+          & (Get-ChildItem build-win -Recurse -Filter Tests.exe | Select-Object -First 1).FullName updates; exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: windows, path: "dist/*\nshots/*", retention-days: 14, compression-level: 0 }
@@ -65,10 +125,17 @@ jobs:
         run: KLAVISH_SAMPLES="$PWD/assets/samples" xvfb-run -a "$(find build-linux -name Tests -type f | head -1)" shots
       - name: Install and validate
         run: |
-          mkdir t; tar -C t -xzf dist/*.tar.gz; t/*/install.sh
+          pip -q install pedalboard mido; mkdir t o st r; curl -fsSL --retry 3 $OLD/Klavish-Linux.tar.gz | tar -C o -xz; o/*/install.sh; V3=~/.vst3/Klavish.vst3; python=(xvfb-run -a python3)
+          "${python[@]}" tests/updated.py save $V3 st/vst3; p=$(curl -fsSL https://www.reaper.fm/download.php | grep -oE 'files/[0-9.x]+/reaper[0-9]+_linux_x86_64\.tar\.xz' | head -1); curl -fsSL "https://www.reaper.fm/$p" | tar -xJ
+          mkdir -p ~/.config/REAPER/Scripts ~/.config/Klavish; cp tests/reaper.lua ~/.config/REAPER/Scripts/__startup.lua; printf '[REAPER]\nverchk=0\n' > ~/.config/REAPER/reaper.ini
+          song() { KLAVISH_MODE=$1 KLAVISH_DIR=$PWD/r KLAVISH_FX=VST3i:Klavish timeout -k 1 25 xvfb-run -a reaper_linux_x86_64/REAPER/reaper -nosplash > r/$1.log 2>&1 || true; cat r/$1.txt; grep -q '^done' r/$1.txt && ! grep -q FAIL r/$1.txt; }; song make
+          # old copies under the old maker's name and renamed, and things that must stay
+          mkdir -p ~/.vst3/Davis ~/.vst3/Other.vst3/Contents/Resources; cp -r $V3 ~/.vst3/Davis/; cp -r $V3 ~/".vst3/Klavish old.vst3"; echo '{ "Name": "Other" }' > ~/.vst3/Other.vst3/Contents/Resources/moduleinfo.json; echo '{"off":true}' > ~/.config/Klavish/updates.json
+          tar -C t -xzf dist/*.tar.gz; t/*/install.sh; V=$(sed -n 's/^project(Klavish VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt); find ~/.vst3 -name '*.vst3' | tee found.txt; [ "$(wc -l < found.txt)" = 2 ]; [ -d $V3 ]; [ -d ~/.vst3/Other.vst3 ]; grep -q off ~/.config/Klavish/updates.json; echo "ok: one Klavish is left, the settings and the other plugin stayed"
+          grep '"Vendor"' $V3/Contents/Resources/moduleinfo.json; if grep '"Vendor"' $V3/Contents/Resources/moduleinfo.json | grep -v "\"$MAKER\""; then exit 1; fi; "${python[@]}" tests/updated.py check $V3 st/vst3 $V; song open; "$(find build-linux -name Tests -type f | head -1)" updates
           curl -fsSL --retry 3 -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Linux.zip; unzip -q pv.zip
           xvfb-run -a ./pluginval --strictness-level 10 --validate ~/.vst3/Klavish.vst3 > pv.txt 2>&1 || { tail -40 pv.txt; exit 1; }; tail -2 pv.txt
-          pip -q install pedalboard mido; xvfb-run -a python3 tests/installed.py ~/.vst3/Klavish.vst3; t/*/install.sh remove; [ ! -e ~/.vst3/Klavish.vst3 ]
+          xvfb-run -a python3 tests/installed.py ~/.vst3/Klavish.vst3; t/*/install.sh remove; [ ! -e ~/.vst3/Klavish.vst3 ]
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: linux, path: "dist/*\nshots/*", retention-days: 14, compression-level: 0 }

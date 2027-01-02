@@ -45,6 +45,12 @@ int main (int argc, char** argv)
         }
         return 0;
     }
+    if (argc == 2 && juce::String (argv[1]) == "updates")      // asks the real GitHub, as a copy that is older than any release
+    {
+        const auto ask = [&] (const char* mine, juce::String& page) { updates::Config c; c.repo = "graavis/klavish"; c.fake = {}; c.current = mine; c.settings = juce::File::createTempFile ("json"); c.open = [&page] (const juce::String& u) { page = u; }; updates::Checker u (c); u.windowOpened(); for (int i = 0; i < 150 && u.rounds == 0; ++i) juce::Thread::sleep (100); u.openPage(); const auto n = u.notice(); c.settings.deleteFile(); return n; };
+        juce::String page, other; const auto n = ask ("0.1.0", page); check (n.isNotEmpty() && page == "https://github.com/graavis/klavish/releases/tag/v" + n, "0.1.0 is told about " + n + ", and Download opens " + page);
+        check (ask (n.toRawUTF8(), other).isEmpty(), n + " is told nothing"); return bad;
+    }
     PianoProcessor p; const auto t0 = juce::Time::getMillisecondCounterHiRes(); p.bank->want (0); p.bank->want (1); p.bank->waitFor (0); p.bank->waitFor (1);
     check (p.bank->state (0) == Bank::ready && p.bank->state (1) == Bank::ready, "both pianos load, in " + juce::String ((juce::Time::getMillisecondCounterHiRes() - t0) / 1000, 1) + " s"); if (bad) return 1;
     size_t bytes = 0; for (int w = 0; w < 2; ++w) for (auto& s : p.bank->get (w)->samples) bytes += s->data.size() * 2; std::cout << "      memory: " << (bytes >> 20) << " MB for both" << std::endl;

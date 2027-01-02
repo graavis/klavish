@@ -6,14 +6,14 @@ V=$(sed -n 's/^project(Klavish VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
 cmake -S . -B build-mac -DCMAKE_BUILD_TYPE=Release ${CMAKE_ARGS:-}
 cmake --build build-mac --config Release --parallel "$(sysctl -n hw.ncpu)" --target Klavish_AU Klavish_VST3 ${TARGETS:-}
 A=build-mac/Klavish_artefacts/Release; ID=com.davis.klavish
-R=$(mktemp -d); S=$(mktemp -d); mkdir -p dist
+R=$(mktemp -d); S=$(mktemp -d); mkdir -p dist "$S/scripts"; sed "s/@VERSION@/$V/" installer/scripts/postinstall > "$S/scripts/postinstall"; chmod 755 "$S/scripts/postinstall"
 for f in "$A/AU/Klavish.component" "$A/VST3/Klavish.vst3"; do codesign --force --deep --sign - "$f"; codesign --verify --strict "$f"; done
-part() { mkdir -p "$R/$1$3"; ditto "$2" "$R/$1$3/$(basename "$2")"; pkgbuild --quiet --analyze --root "$R/$1" "$R/$1.plist"; plutil -replace 0.BundleIsRelocatable -bool NO "$R/$1.plist"; pkgbuild --quiet --root "$R/$1" --component-plist "$R/$1.plist" --scripts installer/scripts --identifier "$ID.$1" --version "$V" --install-location / "$S/$1.pkg"; }
+part() { mkdir -p "$R/$1$3"; ditto "$2" "$R/$1$3/$(basename "$2")"; pkgbuild --quiet --analyze --root "$R/$1" "$R/$1.plist"; plutil -replace 0.BundleIsRelocatable -bool NO "$R/$1.plist"; pkgbuild --quiet --root "$R/$1" --component-plist "$R/$1.plist" --scripts "$S/scripts" --identifier "$ID.$1" --version "$V" --install-location / "$S/$1.pkg"; }
 part au "$A/AU/Klavish.component" /Library/Audio/Plug-Ins/Components
 part vst3 "$A/VST3/Klavish.vst3" /Library/Audio/Plug-Ins/VST3
 # the recordings: one copy for both plugins
 D="$R/sounds/Library/Application Support/Klavish"; mkdir -p "$D"; cp assets/samples/*.piano SOUNDS.md "$D/"; chmod -R a+rX "$R/sounds"
-pkgbuild --quiet --root "$R/sounds" --identifier "$ID.sounds" --version "$V" --install-location / "$S/sounds.pkg"
+pkgbuild --quiet --root "$R/sounds" --scripts "$S/scripts" --identifier "$ID.sounds" --version "$V" --install-location / "$S/sounds.pkg"
 mkdir -p "$S/res"; cp installer/welcome.txt "$S/res/"; cp SOUNDS.md "$S/res/sounds.txt"
 cat > "$S/dist.xml" <<X
 <?xml version="1.0" encoding="utf-8"?>
