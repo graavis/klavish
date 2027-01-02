@@ -1,0 +1,23 @@
+#!/bin/sh
+# Leaves exactly one Klavish on this Mac: the new one in /Library. Runs after each part of the installer.
+# A copy is known by its bundle ID, not by its file name. Settings are not touched.
+new=@VERSION@; plug=/Library/Audio/Plug-Ins
+field() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist" 2>/dev/null; }
+clean() {
+    [ -d "$1" ] || return 0
+    find "$1/" -mindepth 1 -maxdepth 3 -type d \( -name '*.component' -o -name '*.vst3' \) -prune 2>/dev/null | while IFS= read -r f; do
+        [ "$(field "$f" CFBundleIdentifier)" = com.davis.klavish ] || continue
+        if [ "$f" -ef "$plug/Components/Klavish.component" ] || [ "$f" -ef "$plug/VST3/Klavish.vst3" ]; then [ "$(field "$f" CFBundleShortVersionString)" != "$new" ] || continue; fi
+        echo "Klavish: removing the old copy $f"; rm -rf "$f"
+        up=$(dirname "$f"); [ "$up" -ef "$1" ] || rmdir "$up" 2>/dev/null      # the maker's folder, if that left it empty
+    done
+}
+clean $plug/Components; clean $plug/VST3
+for home in /Users/*; do
+    clean "$home/Library/Audio/Plug-Ins/Components"; clean "$home/Library/Audio/Plug-Ins/VST3"
+    for s in yamaha steinway; do      # the recordings that came with a copy in the user's folder
+        [ ! -f "/Library/Application Support/Klavish/$s.piano" ] || rm -f "$home/Library/Application Support/Klavish/$s.piano"
+    done
+done
+killall -9 AudioComponentRegistrar >/dev/null 2>&1      # so macOS notices the change without a restart
+exit 0

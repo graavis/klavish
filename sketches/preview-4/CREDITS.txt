@@ -1,0 +1,3 @@
+Yamaha C5: Salamander Grand Piano V3 by Alexander Holm, CC BY 3.0, edited. https://github.com/sfzinstruments/SalamanderGrandPiano
+Steinway B: Versilian Community Sample Library, CC0. https://github.com/sgossner/VCSL
+Not used: Maestro Concert Grand (its readme forbids selling or modifying without written permission).
